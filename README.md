@@ -4,7 +4,18 @@
 
 Rocky Linux 8.8를 기반으로 시험 범위에 해당하는 주요 패키지(NFS, Samba, vsftpd, DNS, DHCP, iptables 등)가 포함되어 있습니다.
 
-## 빌드
+## 바로 사용하기
+
+GitHub Actions로 빌드된 이미지를 GHCR에서 직접 pull할 수 있습니다.
+
+```bash
+docker pull ghcr.io/jinmugo/linuxmaster:latest
+docker run -it --privileged ghcr.io/jinmugo/linuxmaster:latest /bin/bash
+```
+
+이미지는 매주 월요일 자동으로 최신 패키지 버전으로 재빌드됩니다.
+
+## 직접 빌드하기
 
 ```bash
 bash build.sh
@@ -14,7 +25,7 @@ bash build.sh
 
 ## 실행
 
-```bas
+```bash
 docker run -it --privileged linuxmaster /bin/bash
 ```
 
