@@ -1,0 +1,89 @@
+name: Build and Publish Docker Image
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # 매주 월요일 00:00 UTC — 최신 패키지 버전으로 자동 재빌드
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: jinmugo/linuxmaster
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch latest package versions
+        id: versions
+        run: |
+          HTTPD=$(curl -fsSL https://dlcdn.apache.org/httpd/ \
+            | grep -oE 'httpd-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz' \
+            | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
+
+          APR=$(curl -fsSL https://dlcdn.apache.org/apr/ \
+            | grep -oE '"apr-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz"' \
+            | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
+
+          APR_UTIL=$(curl -fsSL https://dlcdn.apache.org/apr/ \
+            | grep -oE '"apr-util-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz"' \
+            | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
+
+          KERNEL=$(curl -fsSL https://cdn.kernel.org/pub/linux/kernel/v6.x/ \
+            | grep -oE 'linux-6\.[0-9]+\.tar\.xz' \
+            | grep -oE '6\.[0-9]+' | sort -V | tail -1)
+
+          echo "httpd=$HTTPD"       >> "$GITHUB_OUTPUT"
+          echo "apr=$APR"           >> "$GITHUB_OUTPUT"
+          echo "apr_util=$APR_UTIL" >> "$GITHUB_OUTPUT"
+          echo "kernel=$KERNEL"     >> "$GITHUB_OUTPUT"
+
+          echo "=== Resolved versions ==="
+          echo "  httpd    : $HTTPD"
+          echo "  apr      : $APR"
+          echo "  apr-util : $APR_UTIL"
+          echo "  kernel   : $KERNEL"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value=httpd-${{ steps.versions.outputs.httpd }}
+            type=sha,prefix=sha-
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            httpd_version=${{ steps.versions.outputs.httpd }}
+            apr_version=${{ steps.versions.outputs.apr }}
+            apr_util_version=${{ steps.versions.outputs.apr_util }}
+            kernel_version=${{ steps.versions.outputs.kernel }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
